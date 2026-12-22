@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Leave Balance{% endblock %}
+
+{% block content %}
+<h2 class="mb-3">Leave Balance for {{ current_user.name }}</h2>
+
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="card shadow-sm text-center">
+            <div class="card-body">
+                <h6 class="text-muted">Total Annual Quota</h6>
+                <p class="display-6 mb-0">{{ balance.total }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card shadow-sm text-center">
+            <div class="card-body">
+                <h6 class="text-muted">Days Used (Approved)</h6>
+                <p class="display-6 mb-0">{{ balance.used }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card shadow-sm text-center">
+            <div class="card-body">
+                <h6 class="text-muted">Remaining</h6>
+                <p class="display-6 mb-0 text-success">{{ balance.remaining }}</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
