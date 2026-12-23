@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import date, datetime
 
 from database import execute, fetch_all, fetch_one
@@ -6,8 +7,10 @@ LEAVE_TYPES = ("Annual", "Sick", "Casual")
 STATUS_PENDING = "Pending"
 STATUS_APPROVED = "Approved"
 STATUS_REJECTED = "Rejected"
+STATUS_WITHDRAWN = "Withdrawn"
 DATE_FORMAT = "%Y-%m-%d"
 MAX_REASON_LENGTH = 500
+MAX_COMMENT_LENGTH = 500
 
 
 def parse_date(value):
@@ -86,21 +89,46 @@ def apply_leave(employee_id, leave_type, start_str, end_str, reason):
     balance = get_leave_balance(employee_id)
     if balance is None:
         return False, ["Employee not found."]
+
+    overlaps = find_overlapping_requests(employee_id, start_str, end_str)
+    if overlaps:
+        first = overlaps[0]
+        message = (
+            f"Overlaps an existing {first['status'].lower()} request "
+            f"from {first['start_date']} to {first['end_date']}."
+        )
+        return False, [message]
     if days > balance["remaining"]:
         return False, [f"Not enough leave balance. You have {balance['remaining']} day(s) left."]
 
-    execute(
-        "INSERT INTO leave_requests "
-        "(employee_id, leave_type, start_date, end_date, days, reason, status) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (employee_id, leave_type, start_str, end_str, days, reason.strip(), STATUS_PENDING),
-    )
+    try:
+        execute(
+            "INSERT INTO leave_requests "
+            "(employee_id, leave_type, start_date, end_date, days, reason, status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (employee_id, leave_type, start_str, end_str, days, reason.strip(), STATUS_PENDING),
+        )
+    except sqlite3.IntegrityError:
+        # The database trigger rejected a concurrent overlapping insert.
+        return False, ["Overlaps an existing leave request."]
     return True, []
+
+
+def find_overlapping_requests(employee_id, start_str, end_str):
+    return fetch_all(
+        "SELECT * FROM leave_requests "
+        "WHERE employee_id = ? AND status IN (?, ?) AND start_date <= ? AND end_date >= ? "
+        "ORDER BY start_date",
+        (employee_id, STATUS_PENDING, STATUS_APPROVED, end_str, start_str),
+    )
 
 
 def get_leave_requests(employee_id):
     return fetch_all(
-        "SELECT * FROM leave_requests WHERE employee_id = ? ORDER BY created_at DESC, id DESC",
+        "SELECT lr.*, e.name AS reviewer_name FROM leave_requests lr "
+        "LEFT JOIN users u ON u.id = lr.reviewed_by_user_id "
+        "LEFT JOIN employees e ON e.id = u.employee_id "
+        "WHERE lr.employee_id = ? ORDER BY lr.created_at DESC, lr.id DESC",
         (employee_id,),
     )
 
@@ -114,9 +142,22 @@ def get_pending_requests():
     )
 
 
-def update_leave_status(request_id, new_status):
+def update_leave_status(request_id, new_status, reviewer_user_id, comment=""):
     if new_status not in (STATUS_APPROVED, STATUS_REJECTED):
         return False, "Invalid status."
+
+    comment = (comment or "").strip()
+    if len(comment) > MAX_COMMENT_LENGTH:
+        return False, f"Comment must be {MAX_COMMENT_LENGTH} characters or fewer."
+    if new_status == STATUS_REJECTED and not comment:
+        return False, "A comment is required when rejecting a request."
+
+    reviewer = fetch_one(
+        "SELECT e.role FROM users u JOIN employees e ON e.id = u.employee_id WHERE u.id = ?",
+        (reviewer_user_id,),
+    )
+    if reviewer is None or reviewer["role"] != "manager":
+        return False, "Only managers can review leave requests."
 
     leave_request = fetch_one("SELECT * FROM leave_requests WHERE id = ?", (request_id,))
     if leave_request is None:
@@ -129,8 +170,32 @@ def update_leave_status(request_id, new_status):
         if leave_request["days"] > balance["remaining"]:
             return False, "Employee does not have enough leave balance to approve this request."
 
+    try:
+        rows = execute(
+            "UPDATE leave_requests SET status = ?, reviewed_by_user_id = ?, "
+            "reviewed_at = datetime('now', 'localtime'), manager_comment = ? "
+            "WHERE id = ? AND status = ?",
+            (new_status, reviewer_user_id, comment or None, request_id, STATUS_PENDING),
+        )
+    except sqlite3.IntegrityError:
+        # The database trigger rejected an approval that would exceed the quota.
+        return False, "Employee does not have enough leave balance to approve this request."
+    if rows == 0:
+        return False, "Only pending requests can be updated."
+    return True, f"Leave request {new_status.lower()}."
+
+
+def withdraw_leave(request_id, employee_id):
+    leave_request = fetch_one("SELECT * FROM leave_requests WHERE id = ?", (request_id,))
+    if leave_request is None:
+        return False, "Leave request not found."
+    if leave_request["employee_id"] != employee_id:
+        return False, "You can only withdraw your own leave requests."
+    if leave_request["status"] != STATUS_PENDING:
+        return False, "Only pending requests can be withdrawn."
+
     execute(
         "UPDATE leave_requests SET status = ? WHERE id = ? AND status = ?",
-        (new_status, request_id, STATUS_PENDING),
+        (STATUS_WITHDRAWN, request_id, STATUS_PENDING),
     )
-    return True, f"Leave request {new_status.lower()}."
+    return True, "Leave request withdrawn."

@@ -11,24 +11,38 @@
 <nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4">
     <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
         <a class="navbar-brand" href="{{ url_for('index') }}">Leave Management</a>
+        {% if current_user %}
         <ul class="navbar-nav flex-row gap-3">
             <li class="nav-item"><a class="nav-link" href="{{ url_for('apply_leave') }}">Apply Leave</a></li>
             <li class="nav-item"><a class="nav-link" href="{{ url_for('my_leaves') }}">My Leaves</a></li>
             <li class="nav-item"><a class="nav-link" href="{{ url_for('balance') }}">Balance</a></li>
-            {% if current_user and current_user.role == 'manager' %}
+            {% if current_user.role == 'manager' %}
             <li class="nav-item"><a class="nav-link" href="{{ url_for('manager') }}">Manager</a></li>
             {% endif %}
         </ul>
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-white small">{{ current_user.name }}</span>
+            <form method="post" action="{{ url_for('logout') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-light btn-sm" type="submit">Logout</button>
+            </form>
+        </div>
+        {% else %}
+        <a class="btn btn-light btn-sm" href="{{ url_for('login') }}">Login</a>
+        {% endif %}
+        {% if demo_mode %}
         <form method="post" action="{{ url_for('switch_user') }}" class="d-flex align-items-center gap-2">
-            <select name="employee_id" class="form-select form-select-sm">
-                {% for emp in all_employees %}
-                <option value="{{ emp.id }}" {% if current_user and emp.id == current_user.id %}selected{% endif %}>
-                    {{ emp.name }} ({{ emp.role }})
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="user_id" class="form-select form-select-sm">
+                {% for user in demo_users %}
+                <option value="{{ user.user_id }}" {% if current_user and user.user_id == current_user.user_id %}selected{% endif %}>
+                    {{ user.name }} ({{ user.role }})
                 </option>
                 {% endfor %}
             </select>
-            <button class="btn btn-light btn-sm" type="submit">Switch</button>
+            <button class="btn btn-warning btn-sm" type="submit">Demo switch</button>
         </form>
+        {% endif %}
     </div>
 </nav>
 
