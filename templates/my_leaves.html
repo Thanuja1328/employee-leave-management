@@ -17,6 +17,10 @@
                 <th>Reason</th>
                 <th>Status</th>
                 <th>Applied On</th>
+                <th>Reviewed By</th>
+                <th>Reviewed On</th>
+                <th>Comment</th>
+                <th>Action</th>
             </tr>
         </thead>
         <tbody>
@@ -28,9 +32,20 @@
                 <td>{{ r.days }}</td>
                 <td>{{ r.reason }}</td>
                 <td>
-                    <span class="badge bg-{{ 'success' if r.status == 'Approved' else 'danger' if r.status == 'Rejected' else 'warning text-dark' }}">{{ r.status }}</span>
+                    <span class="badge bg-{{ 'success' if r.status == 'Approved' else 'danger' if r.status == 'Rejected' else 'secondary' if r.status == 'Withdrawn' else 'warning text-dark' }}">{{ r.status }}</span>
                 </td>
                 <td>{{ r.created_at }}</td>
+                <td>{{ r.reviewer_name or '-' }}</td>
+                <td>{{ r.reviewed_at or '-' }}</td>
+                <td>{{ r.manager_comment or '-' }}</td>
+                <td>
+                    {% if r.status == 'Pending' %}
+                    <form method="post" action="{{ url_for('withdraw_request', request_id=r.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">Withdraw</button>
+                    </form>
+                    {% endif %}
+                </td>
             </tr>
             {% endfor %}
         </tbody>

@@ -1,0 +1,103 @@
+{
+  "version": 2,
+  "activeProfile": "default",
+  "profiles": {},
+  "codemieAssistants": [
+    {
+      "id": "c4c323b9-a2c2-44b9-831e-5bc9590ce319",
+      "name": "leave-mangement-Pr",
+      "slug": "leave-mangement-pr",
+      "description": "Automate Git operations, prepare pull request, validate changes and generate PR documentation",
+      "project": "thanuja_cb@epam.com",
+      "registeredAt": "2026-12-23T11:23:35.040Z",
+      "registrationMode": "skill",
+      "agentTargets": [
+        "claude"
+      ]
+    },
+    {
+      "id": "c8f6e9d8-1d05-4345-807e-38cc6238558d",
+      "name": "leave-management-documentation-sync",
+      "slug": "leave-management-documentation-sync",
+      "description": "Automatically compare the actual application implemented with existing documentation",
+      "project": "thanuja_cb@epam.com",
+      "registeredAt": "2026-12-23T11:23:35.045Z",
+      "registrationMode": "skill",
+      "agentTargets": [
+        "claude"
+      ]
+    },
+    {
+      "id": "0b350506-2eb8-492f-966e-edd6e4bd908a",
+      "name": "leave-mangement-testing",
+      "slug": "leave-mangement-testing",
+      "description": "Execute automated tests, identify defects ,validate functionality and generate test report",
+      "project": "thanuja_cb@epam.com",
+      "registeredAt": "2026-12-23T11:23:35.049Z",
+      "registrationMode": "skill",
+      "agentTargets": [
+        "claude"
+      ]
+    },
+    {
+      "id": "e7b0abd4-5e64-4ef9-8ed9-c563459d62f5",
+      "name": "leave-management-codereview",
+      "slug": "leave-management-codereview",
+      "description": "Review all code changes implemented by the Development Agent against approved requirements",
+      "project": "thanuja_cb@epam.com",
+      "registeredAt": "2026-12-23T11:23:35.053Z",
+      "registrationMode": "skill",
+      "agentTargets": [
+        "claude"
+      ]
+    },
+    {
+      "id": "69e7ccc9-3dcf-474b-ba77-fa61887e2293",
+      "name": "leave-management-planning",
+      "slug": "leave-management-planning",
+      "description": "Implementing plan for leave Management application",
+      "project": "thanuja_cb@epam.com",
+      "registeredAt": "2026-12-23T11:23:35.055Z",
+      "registrationMode": "skill",
+      "agentTargets": [
+        "claude"
+      ]
+    },
+    {
+      "id": "3cc77190-c771-48b5-8cc0-3f3ae1c65715",
+      "name": "leave-management-design",
+      "slug": "leave-management-design",
+      "description": "Generate architecture,high-level design,low-level design, on approved requirements",
+      "project": "thanuja_cb@epam.com",
+      "registeredAt": "2026-12-23T11:23:35.058Z",
+      "registrationMode": "skill",
+      "agentTargets": [
+        "claude"
+      ]
+    },
+    {
+      "id": "a5c8f57c-cbcd-4d69-ad17-a74df1ac08c9",
+      "name": "Leave-Management-Analysis-Agent",
+      "slug": "leave-management-analysis-agent",
+      "description": "Analyzes the employee Leave Management application, identifies functional and technical gaps, and recommends enhancement ",
+      "project": "thanuja_cb@epam.com",
+      "registeredAt": "2026-12-23T11:23:35.061Z",
+      "registrationMode": "skill",
+      "agentTargets": [
+        "claude"
+      ]
+    },
+    {
+      "id": "eea8aa8c-1aaa-486b-9e52-2cf8aa52cdb7",
+      "name": "leave-management-Development",
+      "slug": "leave-management-development",
+      "description": "implement approved enhancements in the Employee Leave Management System using Claude code CLI.",
+      "project": "thanuja_cb@epam.com",
+      "registeredAt": "2026-12-23T11:23:35.064Z",
+      "registrationMode": "skill",
+      "agentTargets": [
+        "claude"
+      ]
+    }
+  ]
+}
