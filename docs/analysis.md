@@ -1,341 +1,287 @@
-# Leave Management App — As‑Is Analysis (from current repository code)
+# Application Analysis Report (as-is implementation)
 
-This document describes the application **as it exists in the repository today**, based strictly on the current code in:
-
-- `app.py`
-- `leave_service.py`
-- `database.py`
-- `templates/*`
-
-No features are assumed beyond what is implemented in those files.
+> Scope & evidence: This report is based strictly on repository artifacts (`app.py`, `database.py`, `leave_service.py`, `templates/`, `README`). It does **not** claim any runtime verification or executed tests.  
+> Note: `docs/requirements.md` and `docs/impl-plan.md` are present but are treated as **proposals**; the analysis below reflects the **current implemented behavior**.
 
 ---
 
-## 1) Application Overview (as‑is)
+## 1) Application Overview
 
-This is a simple Leave Management web application built with **Flask** and **SQLite**. It uses a **session-based “switch user”** mechanism (via a dropdown) to simulate identity for demo purposes rather than implementing real authentication.
+This is a beginner-friendly Leave Management web application built with:
 
-Supported roles and flows:
+- **Flask** (server-side routing + HTML templates)
+- **SQLite** (simple persistent storage)
+- Minimal UI via **Jinja2 templates** (no SPA frontend)
 
-- **Employee**
-  - Apply for leave
-  - View personal leave request history
-  - View leave balance (based on annual quota minus approved leave usage)
-- **Manager**
-  - View pending leave requests
-  - Approve or reject pending leave requests
+Core concept: there is **no real authentication**; instead, identity is simulated by switching between seeded users via a dropdown, storing the selected employee in the session.
 
-Data is persisted to a local SQLite database, with minimal schema and simple business logic validations implemented in a service layer.
+Primary capabilities include:
+
+- Switch between sample users (session-based identity)
+- Employees apply for leave
+- Employees view their leave history
+- Employees view leave balance based on approved leave
+- Manager reviews pending requests and approves/rejects
 
 ---
 
-## 2) Existing Functionalities (as‑is)
+## 2) Existing Functionality (what the app currently does)
 
 ### 2.1 User / Identity (session-based switching)
-
 - **Switch user**: `POST /switch-user`
-  - Updates `session["employee_id"]` if the selected employee exists in the database.
-  - If no employee is set in session, it defaults to employee id `1` (based on app behavior).
-- “Role” is read from `employees.role` (`employee` or `manager`) and used to gate manager views.
+  - Sets `session["employee_id"]` if the employee exists.
+  - If no session user is set, the application defaults to employee id `1`.
+  - The user’s **role** is read from `employees.role` (`employee` or `manager`).
 
-**Important note:** This is not real authentication. There is no password/login; the dropdown is the identity mechanism.
-
----
-
-### 2.2 Leave application
-
-- **Apply for leave**: `GET|POST /apply`
+### 2.2 Leave application (Employee)
+- **Apply leave**: `GET|POST /apply`
   - Employee submits:
-    - `leave_type`
-    - `start_date`
-    - `end_date`
-    - `reason`
-  - Validation and business rules are enforced in `leave_service.py`.
-  - On success, a row is inserted into `leave_requests` with:
-    - `status = "Pending"`
-    - calculated `days` for the inclusive range (as implemented)
-    - created timestamp via database default
-
----
+    - leave type
+    - start date
+    - end date
+    - reason
+  - Service-layer validation enforces rules (see validations section).
+  - Creates a record in `leave_requests` with `status = "Pending"`.
 
 ### 2.3 Employee views
-
-- **My leaves (history)**: `GET /my-leaves`
-  - Displays leave requests for the current session employee.
-
+- **My leaves**: `GET /my-leaves`
+  - Lists leave requests for the current employee.
 - **Balance**: `GET /balance`
-  - Computes leave balance based on:
-    - employee’s `annual_leave_quota`
-    - total approved leave days deducted from quota (as implemented in service)
-  - Returned as a simple computed view; not a stored balance ledger.
-
----
+  - Computes annual leave balance based on approved leave days and employee quota.
 
 ### 2.4 Manager review
-
-- **Pending requests list**: `GET /manager`
-  - Manager-only route gate based on employee role.
-  - Displays pending requests (with employee names joined in view).
-
-- **Approve request**: `POST /manager/approve/<id>`
-- **Reject request**: `POST /manager/reject/<id>`
-  - Only requests with `status="Pending"` can be updated.
-  - Approvals re-check remaining balance before approving.
+- **Pending list**: `GET /manager`
+  - Restricted by a role check (manager-only gate).
+  - Shows all pending requests with employee name.
+- **Approve**: `POST /manager/approve/<id>`
+- **Reject**: `POST /manager/reject/<id>`
+  - Only pending requests can be updated.
+  - When approving, remaining balance is checked again.
 
 ---
 
-## 3) Data Model (SQLite) (as‑is)
+## 3) Current Workflow (end-to-end flows)
 
-### 3.1 `employees`
+### 3.1 Identity / role flow
+1. User selects an employee from a dropdown.
+2. `POST /switch-user` stores `employee_id` in session.
+3. The app uses `employees.role` to determine whether manager pages are accessible.
 
-Columns (as implemented/used):
+### 3.2 Employee applies for leave
+1. Employee navigates to `/apply`.
+2. Submits leave request details.
+3. Server validates:
+   - input completeness
+   - date format and ordering
+   - start date not in the past
+   - reason constraints
+   - sufficient remaining leave balance
+4. On success: request is stored as `Pending`.
+
+### 3.3 Manager reviews and decides
+1. Manager navigates to `/manager` and sees all `Pending` requests.
+2. Approves or rejects via POST actions.
+3. System enforces:
+   - request exists
+   - request status is still pending
+   - status is valid
+   - on approval: sufficient balance (re-checked)
+
+### 3.4 Employee checks balance & history
+- `/my-leaves` shows leave history for current employee.
+- `/balance` computes used days (approved only) and remaining balance.
+
+---
+
+## 4) Data Model (SQLite)
+
+### 4.1 `employees` table
+Columns (as implemented):
 
 - `id` (PK)
 - `name` (NOT NULL)
-- `role` (expected values: `employee` or `manager`)
-- `annual_leave_quota` (default used by app; example value 20)
+- `role` (CHECK in `employee|manager`)
+- `annual_leave_quota` (default 20)
 
-Seeded sample employees (as per current repository behavior):
+Seeded employees (as indicated in code/DB initialization):
 
 - Alice Johnson (employee)
 - Bob Smith (employee)
 - Maria Lopez (manager)
 
----
-
-### 3.2 `leave_requests`
-
-Columns (as implemented/used):
+### 4.2 `leave_requests` table
+Columns (as implemented):
 
 - `id` (PK)
-- `employee_id` (FK to employees.id)
+- `employee_id` (FK -> `employees.id`)
 - `leave_type` (TEXT)
-- `start_date` (TEXT, stored as `YYYY-MM-DD`)
-- `end_date` (TEXT, stored as `YYYY-MM-DD`)
-- `days` (INTEGER, computed at request time, stored)
+- `start_date` (TEXT)
+- `end_date` (TEXT)
+- `days` (INTEGER)
 - `reason` (TEXT)
 - `status` (`Pending` / `Approved` / `Rejected`)
-- `created_at` (defaults to local datetime in SQLite)
+- `created_at` default local datetime
 
-**Notes (as‑is):**
-- Dates are stored as text and parsed in Python for validation/calculation.
-- There are no audit columns (reviewer identity, review timestamp, comments).
-- There is no status lifecycle beyond Pending/Approved/Rejected.
-- No cancellation/withdrawal state exists.
+Notes based on implementation:
+
+- Dates are stored as text; calculations are done in Python at request time.
+- There is no audit metadata (e.g., reviewed_by, reviewed_at).
+- No cancellation/withdrawal state is represented in the schema.
+- No explicit indexing strategy is evident from the basic SQLite usage.
 
 ---
 
-## 4) Validation Rules (as‑is)
+## 5) Validations & Business Rules (as-is)
 
-### 4.1 Validations in `leave_service.validate_leave_input()`
+Validation is primarily enforced in `leave_service.py`.
 
-- Leave type must be one of:
-  - `Annual`, `Sick`, `Casual`
-- `start_date`:
+### 5.1 Input validation (`validate_leave_input`)
+Rules enforced:
+
+- Leave type must be in: `("Annual", "Sick", "Casual")`
+- Start date:
   - required
   - must parse as `%Y-%m-%d`
-- `end_date`:
+- End date:
   - required
   - must parse as `%Y-%m-%d`
 - Start date cannot be in the past
 - End date cannot be before start date
-- `reason`:
+- Reason:
   - required
   - trimmed
   - max length 500
 
----
-
-### 4.2 Additional checks in `apply_leave()`
+### 5.2 Applying leave (`apply_leave`)
+Additional checks:
 
 - Employee must exist
-- Requested days (inclusive date range) must not exceed remaining balance (annual quota minus approved usage)
+- Requested days (inclusive date range) must not exceed remaining balance
+
+### 5.3 Updating status (`update_leave_status`)
+Additional checks:
+
+- Status must be valid (Approved/Rejected as applicable)
+- Request must exist
+- Only `Pending` requests can be updated
+- When approving, remaining balance is checked again (prevents approval if insufficient balance due to intervening approvals)
 
 ---
 
-### 4.3 Additional checks in `update_leave_status()`
+## 6) Security Posture (as-is)
 
-- Only valid statuses are accepted
-- Leave request must exist
-- Only pending requests can be updated
-- When approving, remaining balance is re-checked
+### 6.1 Authentication & authorization
+- **No real authentication** (no login/password).
+- Identity is **session-based user switching**, which is not secure for production.
+- Manager endpoints rely on role checks, but overall identity model is not trustworthy.
 
----
-
-## 5) Missing Features (based on current code)
-
-The following capabilities are **not present** in the repository as implemented:
-
-### 5.1 Authentication & authorization
-- No login/logout (no usernames/passwords).
-- No secure authorization beyond session switching and a role check.
-- No admin/user management controls.
-
-### 5.2 CSRF protection
-- No CSRF tokens on POST forms:
+### 6.2 CSRF protection
+- POST endpoints do **not** appear to have CSRF protection.
   - `/switch-user`
   - `/apply`
   - `/manager/approve/<id>`
   - `/manager/reject/<id>`
 
-### 5.3 Leave policy depth
-- Single annual quota applied uniformly.
-- No per-type quotas (Sick/Casual do not have separate balance).
-- No carry-forward, accrual, pro-rating, caps, etc.
+### 6.3 Session / secret management
+- `SECRET_KEY` is hardcoded as `"change-me-for-production"` (insecure for production).
+- Debug configuration may be enabled when running via `__main__` (as typical in simple Flask demos).
 
-### 5.4 Request lifecycle features
-- No cancellation/withdrawal by employee.
-- No edit/resubmit of pending requests.
-- No manager comments or decision reason.
-- No “reviewed_at / reviewed_by” audit trail.
-
-### 5.5 Conflict checks / calendar logic
-- No overlap detection for leave requests (pending/approved).
-- No weekend/holiday exclusion from day calculations.
-- No working-days policy toggle.
-
-### 5.6 Operational capabilities
-- No reporting, filtering, export (CSV/PDF).
-- No notifications (email/in-app) on submit/approval/rejection.
-- No attachments or supporting documents upload.
+### 6.4 Data validation / injection risk
+- The app uses SQLite helpers; parameterization details depend on `database.py`.
+- Even with parameterized SQL, lack of auth and CSRF are higher risk than injection in this context.
 
 ---
 
-## 6) Functional & Technical Gaps (as‑is)
+## 7) Error Handling & Observability (as-is)
 
-### 6.1 Functional gaps
-- Identity model is **non-secure** (any user can switch to any other user).
-- Role enforcement is minimal and based on the selected session employee.
-- Leave balance logic is simplistic and likely not aligned to real HR policy (single annual quota, inclusive day counting).
-- No mechanism to prevent duplicates or overlapping requests.
-- No auditability for managerial decisions.
-
-### 6.2 Technical gaps
-- `SECRET_KEY` is hardcoded (`"change-me-for-production"`), which is not production-safe.
-- App is run with `debug=True` in `__main__` (not production-safe).
-- SQLite access is straightforward but lacks:
-  - structured error handling (user-friendly errors)
-  - migrations strategy (schema changes are manual)
-- Limited centralized error pages (no custom 404/500 handling visible from current code).
-- Validation feedback in templates appears minimal; user experience may be basic (based on current templates’ simplicity).
+- No centralized error pages are evident (e.g., custom 404/500).
+- Database operations appear straightforward; repository likely lacks structured exception handling around DB errors.
+- Form validation errors are handled by service-level validation, but user-facing error messaging depends on template rendering patterns (likely minimal).
 
 ---
 
-## 7) Validation & Error-Handling Issues Observed
+## 8) Usability & UI Notes (as-is)
 
-Based on current implementation patterns:
+Based on templates and behavior:
 
-- **No CSRF validation** for any POST route.
-- **Inclusive date range day calculation** does not exclude weekends/holidays.
-- **No overlap validation**: employees can submit leave that overlaps existing pending or approved leave.
-- **Potential template fragility**:
-  - Balance view assumes `get_leave_balance()` returns expected structure; if employee data is missing, templates may not handle gracefully (the app typically enforces existence via switch-user, but it’s not defensive everywhere).
-- **Database exceptions**:
-  - Database helper calls do not clearly wrap/translate sqlite exceptions into user-friendly messages or error pages.
-- **Input normalization**:
-  - Leave type is validated by strict membership; UX could degrade if the form submits different casing/values.
+- Basic HTML forms and lists; suitable for a demo.
+- User identity is visible via a dropdown switch mechanism.
+- Validation feedback may be present but likely minimal and not field-specific.
+- Manager actions are direct POST operations; no mention of confirmation prompts or comment fields.
 
 ---
 
-## 8) Security & Usability Improvements (high-level, as implied by current code)
+## 9) Identified Gaps (Functional & Technical)
 
-### 8.1 Security improvements needed
-- Replace switch-user with real authentication.
-- Add CSRF protection across all forms and state-changing routes.
-- Harden configuration:
-  - environment-driven secret key
-  - disable debug in production
-- Enforce authorization server-side with a robust decorator/middleware approach (not just UI gating).
+### 9.1 Functional gaps
+- **No real authentication**; session-based switching is not a secure identity model.
+- **No CSRF** protection on POST forms.
+- **No overlap/conflict validation**: employees can request leave overlapping existing pending/approved requests.
+- Leave balance logic uses a **single annual quota** and does not distinguish between leave types for quota/usage.
+- No cancellation/withdrawal of leave requests by employees.
+- No editing of pending requests.
+- No manager audit trail (who approved/rejected, when, and optional rationale).
+- Day calculation includes all days in range (inclusive); **no weekend/holiday exclusions**.
 
-### 8.2 Usability improvements needed
-- Improve form UX:
-  - show field-specific validation errors
-  - preserve entered values on error consistently
-- Improve manager workflow:
-  - confirmation prompts for approve/reject
-  - optional decision comments
-- Improve list views:
-  - filtering, sorting, clearer status display and request details
+### 9.2 Technical gaps
+- `SECRET_KEY` hardcoded; not using environment-based config.
+- Debug mode may be enabled in `__main__` run path.
+- No migration strategy for schema evolution (manual changes only).
+- Limited structured logging / error handling around database failures.
 
 ---
 
-## 9) Recommended Enhancements (prioritized, with business value)
+## 10) Recommended Enhancements (prioritized)
 
-At least six enhancements are listed below. Priorities reflect production-readiness, risk, and user value.
+> Recommendations below are based on what is currently missing from the as-is codebase and do not assume already-implemented features.
 
-### Enhancement 1: Implement real authentication (login/logout) and secure session management
-**Priority:** High  
-**What:** Replace “switch user” with a proper login system (even basic username/password with hashing), add logout, and secure session handling.  
-**Business value:** Prevents impersonation and unauthorized access to employee data; baseline requirement for trust and compliance.
+### Enhancement 1: Implement real authentication (login/logout) + role-based access control
+- **Priority:** High  
+- **What:** Replace session “switch user” with authentication; enforce role checks server-side for manager routes.  
+- **Business value:** Prevents unauthorized access and protects employee data; necessary baseline for production use.
 
----
+### Enhancement 2: Add CSRF protection to all POST endpoints
+- **Priority:** High  
+- **What:** Add CSRF tokens to forms (e.g., Flask-WTF or custom token pattern) for `/apply`, `/switch-user`, and manager approve/reject actions.  
+- **Business value:** Mitigates request forgery that could submit or approve/reject leave without user intent.
 
-### Enhancement 2: Add role-based access control enforcement (server-side)
-**Priority:** High  
-**What:** Introduce decorators like `@login_required` and `@manager_required` and enforce them on manager endpoints and any sensitive views.  
-**Business value:** Reduces risk of privilege escalation and protects managerial functions from misuse.
+### Enhancement 3: Add overlap/conflict validation for leave requests
+- **Priority:** High  
+- **What:** Prevent submission of leave that overlaps an employee’s existing `Pending` or `Approved` leave ranges.  
+- **Business value:** Reduces scheduling/payroll conflicts and improves data integrity; reduces manager back-and-forth.
 
----
+### Enhancement 4: Add approval audit trail (reviewed_by, reviewed_at, optional manager comment)
+- **Priority:** Medium  
+- **What:** Extend schema and update manager actions to store who decided, when, and an optional reason/comment. Display in employee history.  
+- **Business value:** Improves accountability and supports dispute resolution and audit/compliance needs.
 
-### Enhancement 3: Add CSRF protection to all POST endpoints
-**Priority:** High  
-**What:** Use Flask-WTF or a simple CSRF token pattern across:
-- `/apply`
-- `/switch-user` (or replaced login)
-- manager approve/reject routes  
-**Business value:** Prevents cross-site request forgery that could submit leave or change approvals without user intent.
+### Enhancement 5: Support leave withdrawal/cancellation by employees (at least for Pending)
+- **Priority:** Medium  
+- **What:** Allow employees to withdraw their own pending requests; optionally define rules for cancellation of approved leave.  
+- **Business value:** Matches real workflows and reduces manager/admin workload from manual cleanup.
 
----
+### Enhancement 6: Improve leave balance rules by leave type (quota & usage)
+- **Priority:** Medium  
+- **What:** Track quotas separately per leave type (Annual/Sick/Casual) or add policy rules to compute balance by type.  
+- **Business value:** Aligns with common HR policies; improves accuracy of approvals and employee expectations.
 
-### Enhancement 4: Add overlap/conflict validation for leave requests
-**Priority:** High  
-**What:** Block submission of leave that overlaps an employee’s existing `Pending` or `Approved` requests (date range overlap).  
-**Business value:** Prevents scheduling conflicts and reduces managerial overhead resolving duplicates.
+### Enhancement 7: Exclude weekends (and optionally holidays) from day calculation
+- **Priority:** Medium  
+- **What:** Calculate working days rather than inclusive calendar days; optionally maintain a holiday list/table.  
+- **Business value:** Prevents incorrect leave deductions and reduces correction requests.
 
----
+### Enhancement 8: Add centralized error pages and safer DB exception handling
+- **Priority:** Low  
+- **What:** Add Flask error handlers (404/500), improve DB error handling with user-friendly messages and logging.  
+- **Business value:** Improves reliability perception and reduces support/debug time.
 
-### Enhancement 5: Add approval audit trail (reviewed_by, reviewed_at, decision comments)
-**Priority:** Medium  
-**What:** Extend `leave_requests` with reviewer metadata and optional manager notes; display them in employee history and manager pages.  
-**Business value:** Improves accountability, supports dispute resolution, and strengthens governance.
-
----
-
-### Enhancement 6: Support employee withdrawal/cancellation of requests
-**Priority:** Medium  
-**What:** Allow employees to withdraw pending requests; optionally introduce rules for canceling approved leave (with manager approval if needed).  
-**Business value:** Reflects real-world workflow changes, reduces manual manager/HR intervention.
-
----
-
-### Enhancement 7: Improve leave policy model (quotas by leave type)
-**Priority:** Medium  
-**What:** Track and enforce separate quotas for Annual/Sick/Casual (or configurable policy table), and compute balances per type.  
-**Business value:** Aligns the system to common HR policies and avoids incorrect deductions.
+### Enhancement 9: Production hardening (configuration via environment, disable debug)
+- **Priority:** High  
+- **What:** Load `SECRET_KEY` and environment config from env vars; ensure debug is off by default outside dev.  
+- **Business value:** Reduces risk of secret leakage and production incidents; basic security hygiene.
 
 ---
 
-### Enhancement 8: Add error handling + user-friendly error pages and logging
-**Priority:** Low  
-**What:** Implement global exception handling, custom 404/500 templates, and structured logging around database operations.  
-**Business value:** Improves reliability perception, reduces support effort, and speeds debugging when issues occur.
+## 11) Summary
 
----
-
-### Enhancement 9: Add manager reporting (filters and CSV export)
-**Priority:** Low  
-**What:** Provide filters by date/status/type/employee and add CSV export of leave requests.  
-**Business value:** Enables operational reporting and audit support without manual copying.
-
----
-
-### Enhancement 10: Production hardening (config via environment, debug off)
-**Priority:** High  
-**What:** Move `SECRET_KEY` and environment settings to environment variables; disable debug by default; add instance config pattern.  
-**Business value:** Reduces risk of session compromise and sensitive data exposure; required for production deployment hygiene.
-
----
-
-## 10) Summary
-
-As implemented, the app is a functional demo of leave submission and manager review with basic validations and SQLite persistence. The primary constraints are the lack of real authentication, lack of CSRF protection, limited leave policy depth, and missing workflow and audit features. The recommended enhancements focus first on security and correctness (auth, CSRF, RBAC, overlap checks), then on governance and usability (audit trail, cancellation, better policies, reporting).
+As implemented, the application provides a functional demo of leave request submission and manager approval using Flask + SQLite, with basic validation and balance checks. The most significant gaps are **lack of real authentication**, **lack of CSRF protection**, and **absence of overlap checks/audit trail**, which are key for correctness and security. The proposed docs (`docs/requirements.md`, `docs/impl-plan.md`) may outline future improvements, but the current implementation remains a simple, educational baseline.
